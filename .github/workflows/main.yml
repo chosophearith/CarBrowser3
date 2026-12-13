@@ -14,10 +14,13 @@ jobs:
         run: |
           F=$(find . -name settings.gradle.kts -not -path "./.git/*" | head -1)
           if [ -z "$F" ]; then
-            echo "::error::settings.gradle.kts not found. Upload ALL files from the CarBrowser3 folder (app, gradle, build.gradle.kts, settings.gradle.kts, gradle.properties)."
+            echo "::error::settings.gradle.kts not found."
             exit 1
           fi
           echo "DIR=$(dirname "$F")" >> $GITHUB_ENV
+
+      - name: List all files
+        run: find . -type f -not -path "./.git/*" | sort
 
       - uses: actions/setup-java@v4
         with:
@@ -31,9 +34,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-          
-      - name: List all files
-        run: find . -type f -not -path "./.git/*" | sort
+
+      - name: Build debug APK
+        working-directory: ${{ env.DIR }}
+        run: gradle :app:assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
