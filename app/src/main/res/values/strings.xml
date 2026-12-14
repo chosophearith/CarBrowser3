@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Car Browser 3</string>
+    <string name="car_app_name">Car Browser</string>
+    <string name="url_hint">ស្វែងរក ឬវាយ URL</string>
+    <string name="car_connected">ឡានបានភ្ជាប់</string>
+    <string name="car_disconnected">មិនទាន់ភ្ជាប់ឡាន</string>
+    <string name="back">ថយក្រោយ</string>
+    <string name="reload">ផ្ទុកឡើងវិញ</string>
+    <string name="save">រក្សាទុកទំព័រ</string>
+    <string name="send_to_car">បើកលើអេក្រង់ឡាន</string>
+    <string name="sent_to_car">បានបើកលើឡាន</string>
+    <string name="not_connected_hint">ភ្ជាប់ឡាន ហើយបើក Car Browser 3 លើអេក្រង់ឡានសិន</string>
+    <string name="saved">បានរក្សាទុក</string>
+    <string name="removed">បានលុបចេញ</string>
+    <string name="undo">មិនលុប</string>
+    <string name="driving_lock">🚗 កំពុងបើកបរ\nBrowser ត្រូវបានផ្អាក\n\nស្តាប់ Khmer Radio ពេលបើកបរ</string>
+    <string name="sites_title">គេហទំព័រ</string>
+    <string name="zoom_level">%1$d%%</string>
+    <string name="voice">ស្វែងរកដោយសំឡេង</string>
+    <string name="voice_listening">កំពុងស្តាប់… សូមនិយាយ</string>
+    <string name="voice_tap_lang">ចុចដើម្បីប្តូរភាសា</string>
+    <string name="voice_need_mic">សូមអនុញ្ញាត Microphone លើទូរស័ព្ទ រួចចុច 🎤 ម្តងទៀត</string>
+    <string name="voice_unavailable">ការស្វែងរកដោយសំឡេងមិនអាចប្រើបាន</string>
+    <string name="voice_no_match">ស្តាប់មិនច្បាស់ — សូមព្យាយាមម្តងទៀត</string>
+    <string name="voice_network">ត្រូវការអ៊ីនធឺណិត — សូមពិនិត្យ 4G/Wi-Fi</string>
+    <string name="voice_language">ភាសានេះមិនទាន់មាន — ចូល Google app ដើម្បីទាញយកភាសាខ្មែរ</string>
+    <string name="radio_name">Khmer Radio</string>
+    <string name="radio_recent">ស្តាប់ថ្មីៗ</string>
+    <string name="radio_khmer">វិទ្យុខ្មែរ</string>
+    <string name="radio_world">ពេញនិយមលើពិភពលោក</string>
+</resources>

@@ -1,77 +1,64 @@
-# Car Browser 3 — Split screen: Google Maps + Browser
+# Car Browser 3 + Khmer Radio
 
-អេក្រង់ឡានចែកជាពីរ៖ **ខាងឆ្វេងជា Google Maps** ហើយ**ខាងស្តាំជា browser** (YouTube, TikTok, Facebook, Telegram...)។
-Icon របស់ App មានពណ៌**បៃតង**។ វាដំឡើងក្បែរ Car Browser 1 និង 2 បាន ដោយមិនជាន់គ្នា (`com.khmer.carbrowser3`)។
+App Android សម្រាប់ Galaxy S24 Ultra និង Android Auto។ ការដំឡើងម្តងផ្តល់ App ពីរលើអេក្រង់ឡាន៖
 
-```
-┌──────────────────┬──────────────────┐
-│                  │                  │
-│   Google Maps    │     Browser      │
-│                  │                  │
-└──────────────────┴──────────────────┘
-```
+| App លើឡាន | Icon | ពេលណាដំណើរការ |
+|---|---|---|
+| **Khmer Radio** | 🟠 ទឹកក្រូច | ពេលចត **និងពេលបើកបរ** (សំឡេងតែប៉ុណ្ណោះ) |
+| **Car Browser** | 🟢 បៃតង | **ពេលចតតែប៉ុណ្ណោះ** (Android Auto បិទវាពេលបើកបរ) |
 
-## ប៊ូតុងលើអេក្រង់ឡាន
+## Khmer Radio
 
-**ខាងស្តាំ**
+App ប្រភេទ media ដូច Spotify៖ ដំណើរការពេលបើកបរ បង្ហាញក្បែរ Google Maps លើអេក្រង់ដើមរបស់ Android Auto ហើយប្រើប៊ូតុងលើចង្កូតបាន។
 
-| ប៊ូតុង | មុខងារ |
-|---|---|
-| ◀ | ថយក្រោយ (browser) |
-| ⟳ | ផ្ទុកទំព័រឡើងវិញ |
-| ◫ | ប្តូររបៀបបង្ហាញ៖ **ចែកពីរ → Maps ពេញអេក្រង់ → Browser ពេញអេក្រង់** → ចែកពីរ... |
-| ▦ | បញ្ជីគេហទំព័រ |
+- **ស្តាប់ថ្មីៗ** — ស្ថានីយ៍ដែលបានស្តាប់ថ្មីៗ
+- **វិទ្យុខ្មែរ** — វិទ្យុកម្ពុជា និងភាសាខ្មែរ
+- **ពេញនិយមលើពិភពលោក**
+- 🔍 ស្វែងរកស្ថានីយ៍តាមឈ្មោះ
 
-**ខាងឆ្វេង / ខាងក្រោម**
+បញ្ជីស្ថានីយ៍មកពី [Radio Browser](https://www.radio-browser.info) (បញ្ជីវិទ្យុអ៊ីនធឺណិតសហគមន៍ ឥតគិតថ្លៃ)។
+
+## Car Browser (ពេលចត)
+
+Browser ពេញអេក្រង់ឡាន ជាមួយប៊ូតុងនៅខាងស្តាំ៖
 
 | ប៊ូតុង | មុខងារ |
 |---|---|
-| ✥ | Pan៖ ចុចមួយដងសិន រួចអូសម្រាមដៃ ដើម្បីរំកិលផែនទី ឬទំព័រ |
-| ▲ ▼ | រំកិល browser ឡើងចុះ |
-| ▶ | ទៅមុខ (browser) |
+| 🎤 | ស្វែងរកដោយសំឡេង ខ្មែរ / English |
+| ◀ | ថយក្រោយ |
+| ⌂ | បញ្ជីគេហទំព័រ (YouTube, TikTok, Facebook, Telegram, Google + ទំព័រដែលរក្សាទុក) |
+| ⟳ | ផ្ទុកឡើងវិញ |
+| ⛶ | វីដេអូពេញអេក្រង់ |
+| 🔍+ / 🔍− | ពង្រីក / បង្រួមទំព័រ |
 
-**របៀបចុច និងអូស**
+សម្រាប់ការណែនាំផ្លូវ សូមប្រើ App **Google Maps** នៅក្នុង Android Auto។
 
-- **ចុចលើផែនទី** ជាមុនសិន បន្ទាប់មកការអូស និងការពង្រីក/បង្រួម (ម្រាមដៃពីរ) នឹងធ្វើលើផែនទី
-- **ចុចលើ browser** ជាមុនសិន បន្ទាប់មកការអូសនឹងធ្វើលើ browser
-- **ចុចពីរដងលើផែនទី** ដើម្បីពង្រីក
+## App លើទូរស័ព្ទ
 
-## លើទូរស័ព្ទ
+- វាយ URL ឬពាក្យស្វែងរក ឬចុច 🎤 → បើកទាំងលើទូរស័ព្ទ និងលើឡាន
+- **ខ្មែរ / EN** — ប្តូរភាសាស្វែងរកដោយសំឡេង
+- Login Facebook / Telegram នៅលើទូរស័ព្ទ ហើយ Car Browser ប្រើគណនីដដែល
+- ☆ រក្សាទុកទំព័រ · ➤ បើកលើឡាន
 
-- **🗺 ស្វែងរកក្នុង Maps លើឡាន**៖ វាយឈ្មោះកន្លែង (ឧ. "វត្តភ្នំ" ឬ "Aeon Mall Sen Sok") → ចុចប៊ូតុងនេះ ផែនទីលើឡាននឹងបង្ហាញកន្លែងនោះ
-- **បើកលើអេក្រង់ឡាន**៖ បើកគេហទំព័រក្នុងផ្នែក browser
-- **☆ រក្សាទុកទំព័រនេះ**៖ ទំព័រនោះនឹងបង្ហាញក្នុងបញ្ជី ▦ លើឡាន
-- **Audio mode**៖ ពេលឡានបើក ឱ្យសំឡេង browser បន្តលេង
-- លើកដំបូងដែលបើក App វានឹងសុំសិទ្ធិ **Location** → ចុច **Allow** ដើម្បីឱ្យផែនទីបង្ហាញទីតាំងរបស់អ្នក
+## Build និងដំឡើង
 
-## ពេលឡានបើក
+1. Push ទៅ GitHub ហើយ **Actions → Build APK** នឹង build ដោយស្វ័យប្រវត្តិ
+2. ពេលបង្ហាញ ✅ → ចុចលើ run → **Artifacts → CarBrowser3-apk** → ទាញយក ហើយ extract វា
+3. ដំឡើង `app-debug.apk` លើទូរស័ព្ទ → បើក **Car Browser 3** ម្តង → **Allow** Location, Microphone, Notifications
+4. **Settings → Apps → Android Auto → Force stop** → ភ្ជាប់ទៅឡាន
+5. Android Auto → Developer settings → **Unknown sources** ត្រូវបើក
 
-- **Google Maps នៅតែដំណើរការធម្មតា**
-- ផ្នែក browser ប្តូរទៅជាខ្មៅ (បើ Audio mode បើក សំឡេងនៅតែបន្តលេង)
-- បើអ្នកកំពុងប្រើ browser ពេញអេក្រង់ វានឹងប្តូរទៅ Maps ពេញអេក្រង់ដោយស្វ័យប្រវត្តិ
-- ពេលឈប់ឡាន អ្វីៗនឹងត្រឡប់ទៅដូចដើមវិញ
+## រចនាសម្ព័ន្ធកូដ
 
-## ដែនកំណត់
-
-- ផែនទីនេះជា **Google Maps កំណែ web** ដែលមើលផែនទី ចរាចរណ៍ និងស្វែងរកកន្លែងបាន ប៉ុន្តែ**គ្មានការណែនាំផ្លូវដោយសំឡេងម្តងមួយជំហាន**ទេ។ បើត្រូវការណែនាំផ្លូវ សូមប្រើ App Google Maps ពិតៗ
-- Brave ពិតៗមិនអាចដាក់បញ្ចូលបានទេ។ browser នេះប្រើ WebView ហើយមានមុខងារបិទផ្សាយពាណិជ្ជកម្មដូច Brave
-- ខ្ញុំមិនទាន់បាន build ឬសាកល្បង App នេះនៅឡើយទេ
-
-## ការដំឡើង
-
-ដូចគ្នានឹង Car Browser 2 ដែរ។
-
-### Build APK ដោយប្រើ GitHub (មិនចាំបាច់មាន Android Studio)
-
-1. ចូល github.com → **+** → **New repository** → ដាក់ឈ្មោះ `CarBrowser3` → **Create repository**
-2. ចុច **uploading an existing file** → អូសឯកសារ និងថតទាំងអស់ក្នុងថត `CarBrowser3` (រួមទាំងថតលាក់ `.github`) → **Commit changes**
-3. ចូល tab **Actions** → រង់ចាំ **Build APK** រហូតដល់បង្ហាញ ✅ (ប្រហែល ៥–១០ នាទី)
-4. ចុចលើ run នោះ → ក្រោម **Artifacts** ទាញយក **apk** → extract វា ហើយនឹងឃើញ `app-debug.apk`
-
-### ដំឡើងលើ S24 Ultra
-
-1. Settings → Security and privacy → **Auto Blocker → Off**
-2. បើក `app-debug.apk` → **Install** (បើ Play Protect លោតសារព្រមាន សូមចុច More details → **Install anyway**)
-3. បើក App → ចុច **Allow** សិទ្ធិ Location
-4. Android Auto → Developer settings → **Unknown sources** ✅ → **Customize launcher** → ធីក **Car Browser 3**
-5. ភ្ជាប់ USB ទៅឡាន → បើក **Car Browser 3** (icon ពណ៌បៃតង)
+```
+app/src/main/java/com/khmer/carbrowser/
+  MainActivity.kt        អេក្រង់ទូរស័ព្ទ
+  BrowserCarActivity.kt  អេក្រង់ឡាន (ពេលចត)
+  RadioService.kt        Khmer Radio (Android Auto media)
+  RadioRepository.kt     បញ្ជីស្ថានីយ៍ពី Radio Browser
+  VoiceSearch.kt         ស្វែងរកដោយសំឡេង ខ្មែរ / English
+  WebViewFactory.kt      ការកំណត់ browser + AdBlocker
+  AdBlocker.kt           បិទផ្សាយពាណិជ្ជកម្ម
+  DriveDetector.kt       ពិនិត្យល្បឿនតាម GPS
+  BrowserState.kt        ទិន្នន័យរួម (URL, ទំព័ររក្សាទុក, ទំហំទំព័រ)
+```
