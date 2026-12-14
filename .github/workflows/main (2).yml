@@ -26,8 +26,8 @@ jobs:
                   applicationId = "com.khmer.carbrowser3"
                   minSdk = 29
                   targetSdk = 35
-                  versionCode = 3
-                  versionName = "3.0"
+                  versionCode = 6
+                  versionName = "6.0"
               }
 
               buildTypes {
@@ -61,6 +61,15 @@ jobs:
               <!-- Shows your position on the Google Maps half -->
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+              <!-- Voice search (English / Khmer) -->
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+              <queries>
+                  <intent>
+                      <action android:name="android.speech.RecognitionService" />
+                  </intent>
+                  <package android:name="com.google.android.googlequicksearchbox" />
+              </queries>
 
               <application
                   android:allowBackup="true"
@@ -202,93 +211,156 @@ jobs:
           cat > app/src/main/java/com/khmer/carbrowser/BrowserCarActivity.kt <<'CB_EOF'
           package com.khmer.carbrowser
 
+          import android.Manifest
+          import android.content.pm.PackageManager
           import android.graphics.Color
           import android.graphics.drawable.GradientDrawable
           import android.os.Bundle
+          import android.os.Handler
+          import android.os.Looper
           import android.util.TypedValue
+          import android.location.Location
+          import android.location.LocationManager
           import android.view.Gravity
           import android.view.View
           import android.view.ViewGroup
+          import android.view.WindowInsets
+          import android.view.WindowInsetsController
           import android.webkit.WebView
           import android.widget.FrameLayout
           import android.widget.ImageButton
+          import android.widget.ImageView
           import android.widget.LinearLayout
           import android.widget.ScrollView
           import android.widget.TextView
+          import android.widget.Toast
           import androidx.activity.OnBackPressedCallback
           import androidx.appcompat.app.AppCompatActivity
 
           /**
            * The car screen: [ Google Maps | Browser | buttons ]
            *
-           * Android Auto (Android 15+) shows this activity on the car display and only
-           * allows it while the car is parked. Taps, scrolling, pinch-zoom and the
-           * keyboard work like a normal app.
+           *   🎤 voice search (English / Khmer)
+           *   ◀  back        ⌂  sites        ⟳  reload
+           *   ◫  layout: Browser -> Split -> Maps
+           *   ⛶  video fills the screen
+           *   +  bigger      −  smaller
+           *   📍 (on the map) jump to my location
            *
-           * Extra safety: if the phone GPS says the car is moving, the browser half is
-           * covered (sound only in Audio mode) and Maps keeps working.
+           * Android Auto (Android 15+) shows this activity on the car display and only
+           * allows it while the car is parked. As extra safety, if the phone GPS says the
+           * car is moving, the page is covered (sound only in Audio mode).
            */
           class BrowserCarActivity : AppCompatActivity() {
 
-              private enum class Layout { SPLIT, MAP, WEB }
-
-              private var layout = Layout.SPLIT
               private var isDriving = false
+              private var videoFill = false
+              private var layout = 1 // 0 = browser, 1 = split, 2 = maps
 
               private lateinit var mapPane: FrameLayout
-              private lateinit var webPane: FrameLayout
               private lateinit var divider: View
+              private lateinit var mapView: WebView
+
+              private lateinit var webPane: FrameLayout
               private lateinit var fullscreenHost: FrameLayout
               private lateinit var drivingOverlay: TextView
               private lateinit var sitesPanel: LinearLayout
-              private lateinit var mapView: WebView
+              private lateinit var sitesList: LinearLayout
+              private lateinit var zoomBadge: TextView
+              private lateinit var fillButton: ImageButton
               private lateinit var webView: WebView
               private lateinit var drive: DriveDetector
 
+              // Voice search
+              private lateinit var voicePanel: LinearLayout
+              private lateinit var voiceText: TextView
+              private lateinit var voiceLang: TextView
+              private lateinit var voice: VoiceSearch
+
+              private val handler = Handler(Looper.getMainLooper())
+              private val hideBadge = Runnable { zoomBadge.visibility = View.GONE }
+
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
-
                   val match = ViewGroup.LayoutParams.MATCH_PARENT
 
-                  // Left: Google Maps
-                  mapPane = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-                  mapView = WebViewFactory.create(this, null, allowLocation = true)
-                  mapPane.addView(mapView, FrameLayout.LayoutParams(match, match))
-
-                  divider = View(this).apply { setBackgroundColor(Color.parseColor("#2A2A2A")) }
-
-                  // Middle: browser + full-screen video + driving cover
+                  // ---- Browser (fills the screen) ----
                   webPane = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
                   fullscreenHost = FrameLayout(this).apply {
                       setBackgroundColor(Color.BLACK)
                       visibility = View.GONE
                   }
-                  webView = WebViewFactory.create(this, fullscreenHost) { url ->
+                  webView = WebViewFactory.create(
+                      this, fullscreenHost,
+                      zoomPercent = { BrowserState.carZoom(this) }
+                  ) { url ->
                       BrowserState.saveUrl(this, url)
+                      videoFill = false
+                      updateFillButton()
                   }
                   drivingOverlay = TextView(this).apply {
                       setTextColor(Color.parseColor("#E6E6E6"))
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
                       setLineSpacing(0f, 1.3f)
                       gravity = Gravity.CENTER
                       setBackgroundColor(Color.BLACK)
                       isClickable = true
                       visibility = View.GONE
                   }
+                  zoomBadge = TextView(this).apply {
+                      setTextColor(Color.WHITE)
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                      setPadding(dp(16), dp(8), dp(16), dp(8))
+                      background = GradientDrawable().apply {
+                          cornerRadius = dp(20).toFloat()
+                          setColor(Color.parseColor("#CC222222"))
+                      }
+                      visibility = View.GONE
+                  }
                   webPane.addView(webView, FrameLayout.LayoutParams(match, match))
                   webPane.addView(fullscreenHost, FrameLayout.LayoutParams(match, match))
+                  webPane.addView(zoomBadge, FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                      Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                  ).apply { topMargin = dp(16) })
                   webPane.addView(drivingOverlay, FrameLayout.LayoutParams(match, match))
 
-                  // Right: buttons
-                  val toolbar = LinearLayout(this).apply {
+                  // ---- Google Maps (left) ----
+                  mapPane = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+                  mapView = WebViewFactory.create(this, null, allowLocation = true)
+                  mapPane.addView(mapView, FrameLayout.LayoutParams(match, match))
+                  mapPane.addView(
+                      toolButton(R.drawable.ic_my_location, filled = true) { showMyLocation() },
+                      FrameLayout.LayoutParams(dp(52), dp(52), Gravity.BOTTOM or Gravity.END).apply {
+                          rightMargin = dp(12); bottomMargin = dp(12)
+                      }
+                  )
+                  divider = View(this).apply { setBackgroundColor(Color.parseColor("#2A2A2A")) }
+
+                  // ---- Button bar ----
+                  fillButton = toolButton(R.drawable.ic_fullscreen) { toggleVideoFill() }
+                  val buttons = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       gravity = Gravity.CENTER_HORIZONTAL
-                      setBackgroundColor(Color.parseColor("#121212"))
-                      setPadding(0, dp(8), 0, dp(8))
+                      setPadding(0, dp(4), 0, dp(4))
+                      addView(toolButton(R.drawable.ic_mic, filled = true) { startVoice() })
                       addView(toolButton(R.drawable.ic_back) { goBack() })
+                      addView(toolButton(R.drawable.ic_home) { toggleSites() })
                       addView(toolButton(R.drawable.ic_reload) { webView.reload() })
                       addView(toolButton(R.drawable.ic_split) { nextLayout() })
-                      addView(toolButton(R.drawable.ic_sites) { toggleSites() })
+                      addView(fillButton)
+                      addView(toolButton(R.drawable.ic_zoom_in) { changeZoom(+10) })
+                      addView(toolButton(R.drawable.ic_zoom_out) { changeZoom(-10) })
+                  }
+                  // Scrolls if the car screen is short
+                  val toolbar = ScrollView(this).apply {
+                      setBackgroundColor(Color.parseColor("#121212"))
+                      isFillViewport = true
+                      isVerticalScrollBarEnabled = false
+                      addView(LinearLayout(this@BrowserCarActivity).apply {
+                          gravity = Gravity.CENTER
+                          addView(buttons)
+                      })
                   }
 
                   val content = LinearLayout(this).apply {
@@ -296,26 +368,31 @@ jobs:
                       addView(mapPane, LinearLayout.LayoutParams(0, match, 1f))
                       addView(divider, LinearLayout.LayoutParams(dp(1), match))
                       addView(webPane, LinearLayout.LayoutParams(0, match, 1f))
-                      addView(toolbar, LinearLayout.LayoutParams(dp(64), match))
+                      addView(toolbar, LinearLayout.LayoutParams(dp(60), match))
                   }
 
                   sitesPanel = buildSitesPanel()
+                  voicePanel = buildVoicePanel()
 
                   val root = FrameLayout(this).apply {
                       setBackgroundColor(Color.BLACK)
                       addView(content, FrameLayout.LayoutParams(match, match))
-                      addView(sitesPanel, FrameLayout.LayoutParams(dp(280), match, Gravity.END).apply {
-                          rightMargin = dp(64)
+                      addView(sitesPanel, FrameLayout.LayoutParams(dp(300), match, Gravity.END).apply {
+                          rightMargin = dp(60)
                       })
+                      addView(voicePanel, FrameLayout.LayoutParams(match, match))
                   }
                   setContentView(root)
+                  hideSystemBars()
 
                   drive = DriveDetector(this) { moving -> setDriving(moving) }
+                  voice = VoiceSearch(this, voiceListener)
                   onBackPressedDispatcher.addCallback(this, backHandler)
 
-                  mapView.loadUrl(BrowserState.MAPS_HOME)
-                  webView.loadUrl(BrowserState.lastUrl(this))
+                  layout = BrowserState.carLayout(this)
                   applyLayout()
+                  webView.loadUrl(BrowserState.lastUrl(this))
+                  mapView.loadUrl(BrowserState.MAPS_HOME)
               }
 
               override fun onStart() {
@@ -325,7 +402,7 @@ jobs:
                   BrowserState.carListener = { url -> open(url) }
                   BrowserState.mapListener = { url ->
                       mapView.loadUrl(url)
-                      if (layout == Layout.WEB) setLayout(Layout.SPLIT)
+                      if (layout == 0) setLayout(1)
                   }
               }
 
@@ -333,21 +410,26 @@ jobs:
                   BrowserState.carListener = null
                   BrowserState.mapListener = null
                   drive.stop()
+                  voice.stop()
+                  voicePanel.visibility = View.GONE
                   super.onStop()
               }
 
               override fun onDestroy() {
+                  handler.removeCallbacksAndMessages(null)
                   BrowserState.saveUrl(this, webView.url)
-                  mapView.destroy()
                   webView.destroy()
+                  mapView.destroy()
                   super.onDestroy()
               }
 
               private val backHandler = object : OnBackPressedCallback(true) {
                   override fun handleOnBackPressed() {
                       when {
+                          voicePanel.visibility == View.VISIBLE -> closeVoice()
                           sitesPanel.visibility == View.VISIBLE -> sitesPanel.visibility = View.GONE
                           fullscreenHost.visibility == View.VISIBLE -> webView.webChromeClient?.onHideCustomView()
+                          videoFill -> toggleVideoFill()
                           webView.canGoBack() -> webView.goBack()
                           else -> {
                               isEnabled = false
@@ -358,45 +440,93 @@ jobs:
                   }
               }
 
-              // ---- Browser ---------------------------------------------------------------
+              // ---- Browser -----------------------------------------------------------------
 
               private fun open(url: String) {
                   BrowserState.saveUrl(this, url)
                   webView.loadUrl(url)
                   sitesPanel.visibility = View.GONE
-                  if (layout == Layout.MAP) setLayout(Layout.SPLIT)
+                  if (layout == 2) setLayout(1)
               }
 
-              private fun goBack() {
-                  if (webView.canGoBack()) webView.goBack()
-              }
+              // ---- Layout: Browser -> Split -> Maps -------------------------------------------
 
-              // ---- Layout: Split -> Maps -> Browser ----------------------------------------
+              private fun nextLayout() = setLayout((layout + 1) % 3)
 
-              private fun nextLayout() {
-                  setLayout(
-                      when (layout) {
-                          Layout.SPLIT -> Layout.MAP
-                          Layout.MAP -> Layout.WEB
-                          Layout.WEB -> Layout.SPLIT
-                      }
-                  )
-              }
-
-              private fun setLayout(l: Layout) {
+              private fun setLayout(l: Int) {
                   layout = l
+                  BrowserState.setCarLayout(this, l)
                   applyLayout()
               }
 
               private fun applyLayout() {
-                  // While driving, "browser only" becomes "Maps only".
-                  val shown = if (isDriving && layout == Layout.WEB) Layout.MAP else layout
-                  mapPane.visibility = if (shown == Layout.WEB) View.GONE else View.VISIBLE
-                  webPane.visibility = if (shown == Layout.MAP) View.GONE else View.VISIBLE
-                  divider.visibility = if (shown == Layout.SPLIT) View.VISIBLE else View.GONE
+                  // While driving, "browser only" becomes "maps only".
+                  val shown = if (isDriving && layout == 0) 2 else layout
+                  mapPane.visibility = if (shown == 0) View.GONE else View.VISIBLE
+                  webPane.visibility = if (shown == 2) View.GONE else View.VISIBLE
+                  divider.visibility = if (shown == 1) View.VISIBLE else View.GONE
               }
 
-              // ---- Sites panel --------------------------------------------------------------
+              // ---- Maps: my location ------------------------------------------------------------
+
+              private fun showMyLocation() {
+                  val loc = lastKnownLocation()
+                  if (loc == null) {
+                      Toast.makeText(this, R.string.no_location, Toast.LENGTH_LONG).show()
+                      mapView.loadUrl(BrowserState.MAPS_HOME)
+                      return
+                  }
+                  mapView.loadUrl("https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude}")
+              }
+
+              private fun lastKnownLocation(): Location? {
+                  if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+                      checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                  ) {
+                      requestPermissions(
+                          arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1
+                      )
+                      return null
+                  }
+                  val lm = getSystemService(LocationManager::class.java)
+                  return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+                      .mapNotNull { p -> try { lm.getLastKnownLocation(p) } catch (_: Exception) { null } }
+                      .maxByOrNull { it.time }
+              }
+
+              private fun goBack() {
+                  when {
+                      videoFill -> toggleVideoFill()
+                      webView.canGoBack() -> webView.goBack()
+                  }
+              }
+
+              /** Bigger / smaller page, remembered for next time. */
+              private fun changeZoom(delta: Int) {
+                  BrowserState.setCarZoom(this, BrowserState.carZoom(this) + delta)
+                  val z = BrowserState.carZoom(this)
+                  webView.evaluateJavascript(WebViewFactory.pageZoomJs(z), null)
+                  zoomBadge.text = getString(R.string.zoom_level, z)
+                  zoomBadge.visibility = View.VISIBLE
+                  handler.removeCallbacks(hideBadge)
+                  handler.postDelayed(hideBadge, 1200)
+              }
+
+              /** The playing video fills the browser area (tap again to undo). */
+              private fun toggleVideoFill() {
+                  webView.evaluateJavascript(WebViewFactory.VIDEO_FILL_JS) { result ->
+                      videoFill = result?.contains("on") == true
+                      updateFillButton()
+                  }
+              }
+
+              private fun updateFillButton() {
+                  (fillButton.background as? GradientDrawable)?.setColor(
+                      Color.parseColor(if (videoFill) "#1E9E4A" else "#262626")
+                  )
+              }
+
+              // ---- Sites panel -----------------------------------------------------------------
 
               private fun toggleSites() {
                   if (sitesPanel.visibility == View.VISIBLE) {
@@ -406,8 +536,6 @@ jobs:
                       sitesPanel.visibility = View.VISIBLE
                   }
               }
-
-              private lateinit var sitesList: LinearLayout
 
               private fun buildSitesPanel(): LinearLayout {
                   sitesList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -422,8 +550,10 @@ jobs:
                           setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                           setPadding(dp(20), dp(16), dp(20), dp(8))
                       })
-                      addView(ScrollView(this@BrowserCarActivity).apply { addView(sitesList) },
-                          LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                      addView(
+                          ScrollView(this@BrowserCarActivity).apply { addView(sitesList) },
+                          LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                      )
                   }
               }
 
@@ -433,15 +563,101 @@ jobs:
                       sitesList.addView(TextView(this).apply {
                           text = name
                           setTextColor(Color.WHITE)
-                          setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                          setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
                           setSingleLine(true)
-                          setPadding(dp(20), dp(14), dp(20), dp(14))
+                          setPadding(dp(20), dp(16), dp(20), dp(16))
                           setOnClickListener { open(url) }
                       })
                   }
               }
 
-              // ---- Safety ------------------------------------------------------------------
+              // ---- Voice search (English / Khmer) ------------------------------------------------
+
+              private val voiceListener = object : VoiceSearch.Listener {
+                  override fun onListening() {
+                      voiceText.text = getString(R.string.voice_listening)
+                  }
+
+                  override fun onPartial(text: String) {
+                      voiceText.text = text
+                  }
+
+                  override fun onResult(text: String) {
+                      voiceText.text = text
+                      closeVoice()
+                      val onMapOnly = layout == 2
+                      if (onMapOnly) mapView.loadUrl("https://www.google.com/maps/search/" + android.net.Uri.encode(text))
+                      else open(VoiceSearch.searchUrl(text, webView.url))
+                  }
+
+                  override fun onError(messageRes: Int) {
+                      voiceText.text = getString(messageRes)
+                  }
+              }
+
+              private fun startVoice() {
+                  if (isDriving) return
+                  sitesPanel.visibility = View.GONE
+                  voiceLang.text = VoiceSearch.label(VoiceSearch.language(this))
+                  voiceText.text = getString(R.string.voice_listening)
+                  voicePanel.visibility = View.VISIBLE
+                  voice.start()
+              }
+
+              private fun closeVoice() {
+                  voice.stop()
+                  voicePanel.visibility = View.GONE
+              }
+
+              private fun buildVoicePanel(): LinearLayout {
+                  voiceText = TextView(this).apply {
+                      setTextColor(Color.WHITE)
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+                      gravity = Gravity.CENTER
+                      setPadding(dp(24), dp(16), dp(24), dp(16))
+                  }
+                  voiceLang = TextView(this).apply {
+                      setTextColor(Color.WHITE)
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                      gravity = Gravity.CENTER
+                      setPadding(dp(28), dp(12), dp(28), dp(12))
+                      background = GradientDrawable().apply {
+                          cornerRadius = dp(24).toFloat()
+                          setStroke(dp(2), Color.parseColor("#1E9E4A"))
+                      }
+                      // Tap to switch English <-> Khmer and listen again
+                      setOnClickListener {
+                          text = VoiceSearch.label(VoiceSearch.toggleLanguage(this@BrowserCarActivity))
+                          voice.start()
+                      }
+                  }
+                  val mic = toolButton(R.drawable.ic_mic, filled = true) { voice.start() }.apply {
+                      layoutParams = LinearLayout.LayoutParams(dp(88), dp(88))
+                      scaleX = 1.2f
+                      scaleY = 1.2f
+                  }
+                  return LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER
+                      setBackgroundColor(Color.parseColor("#F2101010"))
+                      visibility = View.GONE
+                      isClickable = true
+                      addView(mic)
+                      addView(voiceText, LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                      ))
+                      addView(voiceLang)
+                      addView(TextView(this@BrowserCarActivity).apply {
+                          text = getString(R.string.voice_tap_lang)
+                          setTextColor(Color.parseColor("#9E9E9E"))
+                          setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                          setPadding(0, dp(8), 0, dp(16))
+                      })
+                      addView(toolButton(R.drawable.ic_close) { closeVoice() })
+                  }
+              }
+
+              // ---- Safety ----------------------------------------------------------------------
 
               private fun setDriving(driving: Boolean) {
                   isDriving = driving
@@ -452,10 +668,12 @@ jobs:
                       return
                   }
                   sitesPanel.visibility = View.GONE
+                  closeVoice()
+                  if (videoFill) toggleVideoFill()
+                  if (fullscreenHost.visibility == View.VISIBLE) webView.webChromeClient?.onHideCustomView()
                   val audio = BrowserState.audioMode(this)
                   drivingOverlay.text = getString(if (audio) R.string.driving_audio else R.string.driving_lock)
                   drivingOverlay.visibility = View.VISIBLE
-                  if (fullscreenHost.visibility == View.VISIBLE) webView.webChromeClient?.onHideCustomView()
                   if (!audio) {
                       webView.evaluateJavascript(
                           "document.querySelectorAll('video,audio').forEach(function(m){m.pause();});", null
@@ -464,18 +682,29 @@ jobs:
                   }
               }
 
-              // ---- Helpers -------------------------------------------------------------------
+              // ---- Helpers -----------------------------------------------------------------------
 
-              private fun toolButton(icon: Int, onClick: () -> Unit) = ImageButton(this).apply {
+              private fun hideSystemBars() {
+                  try {
+                      window.insetsController?.apply {
+                          hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                          systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                      }
+                  } catch (_: Exception) {
+                  }
+              }
+
+              private fun toolButton(icon: Int, filled: Boolean = false, onClick: () -> Unit) = ImageButton(this).apply {
                   setImageResource(icon)
-                  scaleType = android.widget.ImageView.ScaleType.CENTER
+                  scaleType = ImageView.ScaleType.CENTER
+                  elevation = if (filled) dp(4).toFloat() else 0f
                   background = GradientDrawable().apply {
                       shape = GradientDrawable.OVAL
-                      setColor(Color.parseColor("#262626"))
+                      setColor(Color.parseColor(if (filled) "#1E9E4A" else "#262626"))
                   }
-                  layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                      topMargin = dp(6)
-                      bottomMargin = dp(6)
+                  layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
+                      topMargin = dp(4)
+                      bottomMargin = dp(4)
                   }
                   setOnClickListener { onClick() }
               }
@@ -551,6 +780,26 @@ jobs:
 
               fun setAudioMode(context: Context, on: Boolean) {
                   prefs(context).edit().putBoolean(KEY_AUDIO_MODE, on).apply()
+              }
+
+              // ---- Page size on the car screen (100 = normal) ----
+
+              private const val KEY_CAR_ZOOM = "car_zoom"
+
+              fun carZoom(context: Context): Int = prefs(context).getInt(KEY_CAR_ZOOM, 125)
+
+              fun setCarZoom(context: Context, percent: Int) {
+                  prefs(context).edit().putInt(KEY_CAR_ZOOM, percent.coerceIn(75, 200)).apply()
+              }
+
+              // ---- Car screen layout: 0 = browser, 1 = split, 2 = maps ----
+
+              private const val KEY_CAR_LAYOUT = "car_layout"
+
+              fun carLayout(context: Context): Int = prefs(context).getInt(KEY_CAR_LAYOUT, 1)
+
+              fun setCarLayout(context: Context, layout: Int) {
+                  prefs(context).edit().putInt(KEY_CAR_LAYOUT, layout).apply()
               }
 
               // ---- Bookmarks saved from the phone, shown in the car's site list ----
@@ -708,15 +957,16 @@ jobs:
           import com.google.android.material.materialswitch.MaterialSwitch
           import com.google.android.material.snackbar.Snackbar
           import com.google.android.material.textfield.TextInputEditText
+          import com.google.android.material.textfield.TextInputLayout
 
           /**
            * Phone screen (Material 3, minimal).
            *
            *  Header  : app name + car connection status, Audio switch
-           *  Search  : type a URL or words -> opens here AND on the car
+           *  Search  : type a URL or words, or tap 🎤 (English / Khmer) -> opens here AND on the car
            *  Chips   : quick sites + saved pages (long-press a saved page to remove it)
            *  Preview : the page (log in to Facebook / Telegram here)
-           *  Bottom  : Back · Reload · Save · Maps · Send to car
+           *  Bottom  : Back · Reload · Save · Maps on car · Send to car
            */
           class MainActivity : AppCompatActivity() {
 
@@ -726,6 +976,7 @@ jobs:
               private lateinit var chips: ChipGroup
               private lateinit var fullscreen: FrameLayout
               private lateinit var webView: WebView
+              private lateinit var voice: VoiceSearch
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
@@ -748,6 +999,34 @@ jobs:
                           (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
                       if (enter) open(urlInput.text.toString())
                       enter
+                  }
+
+                  // Voice search: tap 🎤 in the search box; EN/ខ្មែរ button switches language
+                  voice = VoiceSearch(this, object : VoiceSearch.Listener {
+                      override fun onListening() {
+                          urlInput.setText("")
+                          urlInput.hint = getString(R.string.voice_listening)
+                      }
+                      override fun onPartial(text: String) = urlInput.setText(text)
+                      override fun onResult(text: String) {
+                          urlInput.hint = getString(R.string.url_hint)
+                          urlInput.setText(text)
+                          open(VoiceSearch.searchUrl(text, webView.url))
+                      }
+                      override fun onError(messageRes: Int) {
+                          urlInput.hint = getString(R.string.url_hint)
+                          snack(getString(messageRes))
+                      }
+                  })
+                  findViewById<TextInputLayout>(R.id.url_layout).setStartIconOnClickListener {
+                      hideKeyboard()
+                      voice.start()
+                  }
+                  findViewById<Button>(R.id.btn_lang).apply {
+                      text = VoiceSearch.label(VoiceSearch.language(this@MainActivity))
+                      setOnClickListener {
+                          text = VoiceSearch.label(VoiceSearch.toggleLanguage(this@MainActivity))
+                      }
                   }
 
                   // Bottom bar
@@ -810,10 +1089,11 @@ jobs:
                   else snack(getString(R.string.not_connected_hint))
               }
 
+              /** Type a place in the search box, then tap 🗺 to show it on the car's map. */
               private fun searchOnCarMap() {
                   hideKeyboard()
                   val text = urlInput.text.toString().trim()
-                  val query = if (text.startsWith("http") || text.isEmpty()) "" else text
+                  val query = if (text.startsWith("http")) "" else text
                   if (BrowserState.searchOnCarMap(query)) snack(getString(R.string.maps))
                   else snack(getString(R.string.not_connected_hint))
               }
@@ -895,8 +1175,171 @@ jobs:
               }
 
               override fun onDestroy() {
+                  voice.stop()
                   webView.destroy()
                   super.onDestroy()
+              }
+          }
+          CB_EOF
+          mkdir -p app/src/main/java/com/khmer/carbrowser
+          cat > app/src/main/java/com/khmer/carbrowser/VoiceSearch.kt <<'CB_EOF'
+          package com.khmer.carbrowser
+
+          import android.Manifest
+          import android.app.Activity
+          import android.content.ComponentName
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.net.Uri
+          import android.os.Bundle
+          import android.speech.RecognitionListener
+          import android.speech.RecognizerIntent
+          import android.speech.SpeechRecognizer
+
+          /**
+           * Voice search in English or Khmer, without any pop-up window
+           * (so it also works on the car screen).
+           */
+          class VoiceSearch(
+              private val activity: Activity,
+              private val listener: Listener
+          ) {
+              interface Listener {
+                  fun onListening()
+                  fun onPartial(text: String)
+                  fun onResult(text: String)
+                  fun onError(messageRes: Int)
+              }
+
+              private var recognizer: SpeechRecognizer? = null
+
+              fun start() {
+                  if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                      activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+                      listener.onError(R.string.voice_need_mic)
+                      return
+                  }
+                  if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
+                      listener.onError(R.string.voice_unavailable)
+                      return
+                  }
+                  stop()
+                  val r = createRecognizer(activity)
+                  recognizer = r
+                  r.setRecognitionListener(object : RecognitionListener {
+                      override fun onReadyForSpeech(params: Bundle?) = listener.onListening()
+                      override fun onBeginningOfSpeech() {}
+                      override fun onRmsChanged(rmsdB: Float) {}
+                      override fun onBufferReceived(buffer: ByteArray?) {}
+                      override fun onEndOfSpeech() {}
+                      override fun onEvent(eventType: Int, params: Bundle?) {}
+
+                      override fun onPartialResults(partialResults: Bundle?) {
+                          firstText(partialResults)?.let { listener.onPartial(it) }
+                      }
+
+                      override fun onResults(results: Bundle?) {
+                          val text = firstText(results)
+                          if (text.isNullOrBlank()) listener.onError(R.string.voice_no_match)
+                          else listener.onResult(text)
+                          stop()
+                      }
+
+                      override fun onError(error: Int) {
+                          listener.onError(
+                              when (error) {
+                                  SpeechRecognizer.ERROR_NO_MATCH,
+                                  SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> R.string.voice_no_match
+                                  SpeechRecognizer.ERROR_NETWORK,
+                                  SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                                  SpeechRecognizer.ERROR_SERVER -> R.string.voice_network
+                                  SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                                  SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> R.string.voice_language
+                                  else -> R.string.voice_unavailable
+                              }
+                          )
+                          stop()
+                      }
+                  })
+
+                  val lang = language(activity)
+                  r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
+                      putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, lang)
+                      putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                      putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                  })
+              }
+
+              fun stop() {
+                  recognizer?.let {
+                      try {
+                          it.cancel()
+                          it.destroy()
+                      } catch (_: Exception) {
+                      }
+                  }
+                  recognizer = null
+              }
+
+              private fun firstText(b: Bundle?): String? =
+                  b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
+
+              companion object {
+                  const val REQUEST_MIC = 42
+                  const val ENGLISH = "en-US"
+                  const val KHMER = "km-KH"
+
+                  private const val PREFS = "browser"
+                  private const val KEY_LANG = "voice_lang"
+
+                  fun language(context: Context): String =
+                      context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LANG, KHMER) ?: KHMER
+
+                  fun setLanguage(context: Context, lang: String) {
+                      context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LANG, lang).apply()
+                  }
+
+                  fun toggleLanguage(context: Context): String {
+                      val next = if (language(context) == KHMER) ENGLISH else KHMER
+                      setLanguage(context, next)
+                      return next
+                  }
+
+                  fun label(lang: String) = if (lang == KHMER) "ខ្មែរ" else "EN"
+
+                  /** Google's recognizer understands Khmer; use it when installed. */
+                  private fun createRecognizer(context: Context): SpeechRecognizer {
+                      val google = ComponentName(
+                          "com.google.android.googlequicksearchbox",
+                          "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
+                      )
+                      val hasGoogle = try {
+                          context.packageManager.getServiceInfo(google, 0); true
+                      } catch (_: Exception) {
+                          false
+                      }
+                      return if (hasGoogle) SpeechRecognizer.createSpeechRecognizer(context, google)
+                      else SpeechRecognizer.createSpeechRecognizer(context)
+                  }
+
+                  /**
+                   * Turns spoken words into a URL:
+                   * on YouTube -> YouTube search, on TikTok -> TikTok search, otherwise Google search.
+                   */
+                  fun searchUrl(spoken: String, currentUrl: String?): String {
+                      val q = Uri.encode(spoken)
+                      val host = currentUrl?.let { Uri.parse(it).host } ?: ""
+                      return when {
+                          host.contains("youtube.com") -> "https://m.youtube.com/results?search_query=$q"
+                          host.contains("tiktok.com") -> "https://www.tiktok.com/search?q=$q"
+                          host.contains("facebook.com") -> "https://m.facebook.com/search/top/?q=$q"
+                          else -> BrowserState.normalize(spoken)
+                      }
+                  }
               }
           }
           CB_EOF
@@ -922,11 +1365,31 @@ jobs:
           /** Builds a WebView set up like a normal mobile browser, with ad blocking. */
           object WebViewFactory {
 
+              /** Scales the whole page (text, buttons, thumbnails) - works on sites that block pinch-zoom. */
+              fun pageZoomJs(percent: Int) =
+                  "document.documentElement.style.zoom='$percent%';"
+
+              /** Makes the playing video fill the screen; run again to undo. */
+              const val VIDEO_FILL_JS = """
+                  (function () {
+                    var s = document.getElementById('cb-video-fill');
+                    if (s) { s.remove(); return 'off'; }
+                    s = document.createElement('style');
+                    s.id = 'cb-video-fill';
+                    s.textContent = 'video{position:fixed!important;inset:0!important;width:100vw!important;' +
+                      'height:100vh!important;z-index:2147483647!important;background:#000!important;' +
+                      'object-fit:contain!important}';
+                    document.head.appendChild(s);
+                    return 'on';
+                  })();
+              """
+
               @SuppressLint("SetJavaScriptEnabled")
               fun create(
                   context: Context,
                   fullscreenHost: FrameLayout? = null,
                   allowLocation: Boolean = false,
+                  zoomPercent: (() -> Int)? = null,
                   onUrlChanged: (String) -> Unit = {}
               ): WebView {
                   val webView = WebView(context)
@@ -979,6 +1442,7 @@ jobs:
 
                       override fun onPageFinished(view: WebView, url: String) {
                           onUrlChanged(url)
+                          zoomPercent?.let { z -> view.evaluateJavascript(pageZoomJs(z()), null) }
                           if (url.contains("youtube.com")) {
                               view.evaluateJavascript(AdBlocker.YOUTUBE_AD_SKIPPER, null)
                           }
@@ -1917,6 +2381,22 @@ jobs:
           </vector>
           CB_EOF
           mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_fullscreen.xml <<'CB_EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M7,14H5v5h5v-2H7v-3zM5,10h2V7h3V5H5v5zM17,17h-3v2h5v-5h-2v3zM14,5v2h3v3h2V5h-5z"/>
+          </vector>
+          CB_EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_home.xml <<'CB_EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z"/>
+          </vector>
+          CB_EOF
+          mkdir -p app/src/main/res/drawable
           cat > app/src/main/res/drawable/ic_launcher.xml <<'CB_EOF'
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="48dp" android:height="48dp"
@@ -1934,6 +2414,14 @@ jobs:
           </vector>
           CB_EOF
           mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_mic.xml <<'CB_EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M12,14c1.66,0 2.99,-1.34 2.99,-3L15,5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11L5,11c0,3.41 2.72,6.23 6,6.72L11,21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z"/>
+          </vector>
+          CB_EOF
+          mkdir -p app/src/main/res/drawable
           cat > app/src/main/res/drawable/ic_more.xml <<'CB_EOF'
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="24dp" android:height="24dp"
@@ -1947,6 +2435,14 @@ jobs:
               android:width="24dp" android:height="24dp"
               android:viewportWidth="24" android:viewportHeight="24">
               <path android:fillColor="#FFFFFFFF" android:pathData="M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z"/>
+          </vector>
+          CB_EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_my_location.xml <<'CB_EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M12,8c-2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4 -1.79,-4 -4,-4zM20.94,11c-0.46,-4.17 -3.77,-7.48 -7.94,-7.94L13,1h-2v2.06C6.83,3.52 3.52,6.83 3.06,11L1,11v2h2.06c0.46,4.17 3.77,7.48 7.94,7.94L11,23h2v-2.06c4.17,-0.46 7.48,-3.77 7.94,-7.94L23,13v-2h-2.06zM12,19c-3.87,0 -7,-3.13 -7,-7s3.13,-7 7,-7 7,3.13 7,7 -3.13,7 -7,7z"/>
           </vector>
           CB_EOF
           mkdir -p app/src/main/res/drawable
@@ -2021,6 +2517,22 @@ jobs:
               <path android:fillColor="#FFFFFFFF" android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM10,16.5v-9l6,4.5 -6,4.5z"/>
           </vector>
           CB_EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_zoom_in.xml <<'CB_EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14zM12,10h-2v2H9v-2H7V9h2V7h1v2h2v1z"/>
+          </vector>
+          CB_EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_zoom_out.xml <<'CB_EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp"
+              android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FFFFFFFF" android:pathData="M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14zM7,9h5v1H7z"/>
+          </vector>
+          CB_EOF
           mkdir -p app/src/main/res/layout
           cat > app/src/main/res/layout/activity_main.xml <<'CB_EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -2069,6 +2581,17 @@ jobs:
                               android:textAppearance="?attr/textAppearanceBodySmall" />
                       </LinearLayout>
 
+                      <Button
+                          android:id="@+id/btn_lang"
+                          style="@style/Widget.Material3.Button.TonalButton"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginEnd="8dp"
+                          android:minWidth="0dp"
+                          android:paddingHorizontal="14dp"
+                          android:contentDescription="@string/voice_tap_lang"
+                          android:tooltipText="@string/voice_tap_lang" />
+
                       <com.google.android.material.materialswitch.MaterialSwitch
                           android:id="@+id/switch_audio"
                           android:layout_width="wrap_content"
@@ -2092,7 +2615,8 @@ jobs:
                       app:boxCornerRadiusTopStart="28dp"
                       app:endIconMode="clear_text"
                       app:hintEnabled="false"
-                      app:startIconDrawable="@drawable/ic_search">
+                      app:startIconContentDescription="@string/voice"
+                      app:startIconDrawable="@drawable/ic_mic">
 
                       <com.google.android.material.textfield.TextInputEditText
                           android:id="@+id/url_input"
@@ -2240,6 +2764,16 @@ jobs:
               <string name="driving_audio">🎵 កំពុងបើកបរ\nលេងតែសំឡេង</string>
               <string name="sites_title">គេហទំព័រ</string>
               <string name="open_in_map">ស្វែងរកក្នុង Maps លើឡាន</string>
+              <string name="zoom_level">%1$d%%</string>
+              <string name="no_location">រកទីតាំងមិនទាន់ឃើញ — សូមបើក Location លើទូរស័ព្ទ</string>
+              <string name="voice">ស្វែងរកដោយសំឡេង</string>
+              <string name="voice_listening">កំពុងស្តាប់… សូមនិយាយ</string>
+              <string name="voice_tap_lang">ចុចដើម្បីប្តូរភាសា</string>
+              <string name="voice_need_mic">សូមអនុញ្ញាត Microphone លើទូរស័ព្ទ រួចចុច 🎤 ម្តងទៀត</string>
+              <string name="voice_unavailable">ការស្វែងរកដោយសំឡេងមិនអាចប្រើបាន</string>
+              <string name="voice_no_match">ស្តាប់មិនច្បាស់ — សូមព្យាយាមម្តងទៀត</string>
+              <string name="voice_network">ត្រូវការអ៊ីនធឺណិត — សូមពិនិត្យ 4G/Wi-Fi</string>
+              <string name="voice_language">ភាសានេះមិនទាន់មាន — ចូល Google app ដើម្បីទាញយកភាសាខ្មែរ</string>
           </resources>
           CB_EOF
           mkdir -p app/src/main/res/values
